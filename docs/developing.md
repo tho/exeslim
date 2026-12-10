@@ -14,9 +14,15 @@ from time to time:
 
 ```sh
 git remote add upstream https://github.com/boldsoftware/exeuntu.git   # once
+git pull --ff-only origin main   # first, see below
 git fetch upstream
 git merge upstream/main
 ```
+
+Bring `main` up to date with `origin/main` before merging upstream. Dependabot
+commits to `origin/main`, and a local `main` behind it cannot push; catching up
+then takes another merge, because rebasing would redo the upstream merge and
+its conflict resolutions.
 
 The diff against exeuntu reads as deletions plus a few appended files. Keep it
 that way:
