@@ -7,6 +7,9 @@ build-exeslim: ## Build the exeslim Docker image locally
 
 build: build-exeslim
 
+build-exeslim26: ## Build the exeslim26 Docker image locally
+	docker build -f Dockerfile.exeuntu26 -t ghcr.io/tho/exeslim26:dev .
+
 run: build-exeslim
 	docker run -it \
 	  --cap-add=ALL \
