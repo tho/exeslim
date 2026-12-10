@@ -4,6 +4,8 @@
 # Usage: ci/check-shelley.sh <build-id>
 #   build-id  The tag given to ci/build.sh for base, shelley and shelley-full.
 #
+# Environment: EXESLIM chooses the image line, as for ci/build.sh.
+#
 # Unbooted: metadata, the enabled socket (the label only installs the binary)
 # and tools; the full variant's extra tools. Booted (full): the socket listens
 # on 9999 and ~/.config/shelley as exedev, and image/shelley-guard.nft refuses
@@ -14,7 +16,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 build=${1:?usage: ci/check-shelley.sh <build-id>}
-readonly C=exeslim-shelley
+readonly C=$NAME-shelley
 
 base=$(docker inspect "$REPO:$build" --format '{{index .Config.Labels "exe.dev/install-shelley"}}')
 [[ $base != true ]] || die "base image has exe.dev/install-shelley=true"
@@ -22,7 +24,7 @@ base=$(docker inspect "$REPO:$build" --format '{{index .Config.Labels "exe.dev/i
 for v in shelley shelley-full; do
   meta=$(docker inspect "$REPO:$build-$v" --format \
     '{{json .Config.ExposedPorts}} {{index .Config.Labels "exe.dev/login-user"}} {{index .Config.Labels "exe.dev/install-shelley"}} {{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.title"}}')
-  [[ $meta == "{\"8000/tcp\":{},\"9999/tcp\":{}} exedev true $build exeslim-$v" ]] ||
+  [[ $meta == "{\"8000/tcp\":{},\"9999/tcp\":{}} exedev true $build $NAME-$v" ]] ||
     die "$v metadata is wrong: $meta"
   # Their apt layers can rewrite the machine-id the base emptied.
   docker run --rm "$REPO:$build-$v" bash -euc '
@@ -55,12 +57,20 @@ docker run --rm "$REPO:$build-shelley-full" bash -euc '
   ! ldd /headless-shell/headless-shell | grep "not found"
   # The Shelley version check reads this; the binary cannot say.
   grep -q "^Chromium " /headless-shell/headless-shell-version.txt
-  # distrust-emudhra.sh must have applied to the exedev NSS database.
-  certutil -L -d sql:/home/exedev/.pki/nssdb | grep -q "^distrusted emSign ECC Root CA - G3 *p,p,p$"
   convert -list format | grep -q HEIC
   # The base writes /etc/gitconfig without git; git must parse it.
   [[ $(git config --system --get include.path) == /exe.dev/etc/gitconfig ]]
   ffmpeg -hide_banner -encoders | grep -q libx264'
+
+# distrust-emudhra.sh must have applied to the exedev NSS database. exeslim26
+# leaves it out, as exeuntu26 does: its headless-shell blocks the intermediates
+# itself.
+if [[ $NAME == exeslim ]]; then
+  nssdb=$(docker run --rm "$REPO:$build-shelley-full" \
+    certutil -L -d sql:/home/exedev/.pki/nssdb)
+  grep -q "^distrusted emSign ECC Root CA - G3  *p,p,p$" <<<"$nssdb" ||
+    die "the eMudhra root is not distrusted in exedev's NSS database"
+fi
 
 boot "$C" "$REPO:$build-shelley-full"
 

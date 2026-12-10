@@ -7,8 +7,10 @@
 #   target    base, hello, shelley or shelley-full, in that order, since each
 #             builds on one before it. Default: all four.
 #
-# Environment: REVISION and CREATED become the OCI revision and created labels.
-# CI sets both; the defaults are HEAD ("unknown" without git) and now.
+# Environment: EXESLIM chooses the image line, exeslim (the default) or
+# exeslim26, see ci/lib.sh. REVISION and CREATED become the OCI revision and
+# created labels. CI sets both; the defaults are HEAD ("unknown" without git)
+# and now.
 #
 # CI also sets BUILDX_NO_DEFAULT_ATTESTATIONS, see .github/workflows/build.yml.
 set -euo pipefail
@@ -34,10 +36,10 @@ driver=$(awk '$1 == "Driver:" { print $2 }' <<<"$builder")
 
 for target in "$@"; do
   case $target in
-    # BUILD_ID overrides ubuntu's "24.04" version label; the static labels
-    # are in the Dockerfile.
+    # BUILD_ID overrides ubuntu's "24.04" or "26.04" version label; the static
+    # labels are in the Dockerfile.
     base)
-      docker build \
+      docker build -f "$DOCKERFILE" \
         --build-arg "BUILD_ID=$build" \
         --label "org.opencontainers.image.revision=$revision" \
         --label "org.opencontainers.image.created=$created" \
@@ -47,8 +49,8 @@ for target in "$@"; do
     hello)
       docker build \
         --build-arg "BASE=$REPO:$build" \
-        --label org.opencontainers.image.title=exeslim-hello \
-        --label "org.opencontainers.image.description=The hello example service from exeslim's examples/hello, on the exeslim base image." \
+        --label "org.opencontainers.image.title=$NAME-hello" \
+        --label "org.opencontainers.image.description=The hello example service from exeslim's examples/hello, on the $NAME base image." \
         --label "org.opencontainers.image.revision=$revision" \
         --label "org.opencontainers.image.created=$created" \
         -t "$REPO-hello:$build" examples/hello
@@ -56,12 +58,12 @@ for target in "$@"; do
     # The variants' Dockerfiles override the descriptive labels; the rest
     # are inherited.
     shelley)
-      docker build -f Dockerfile.shelley \
+      docker build -f "$DOCKERFILE.shelley" \
         --build-arg "BASE=$REPO:$build" \
         -t "$REPO:$build-shelley" .
       ;;
     shelley-full)
-      docker build -f Dockerfile.shelley-full \
+      docker build -f "$DOCKERFILE.shelley-full" \
         --build-arg "BASE=$REPO:$build-shelley" \
         -t "$REPO:$build-shelley-full" .
       ;;

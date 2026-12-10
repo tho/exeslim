@@ -20,8 +20,9 @@ updates:
         patterns:
           - golang
     ignore:
-      # Keep the image on Ubuntu 24.04 LTS. Digest updates to this tag still
-      # flow, while moving to another Ubuntu release remains a human decision.
+      # Keep each Dockerfile on its Ubuntu release, 24.04 or 26.04. Digest
+      # updates to each tag still flow, while moving to another release remains
+      # a human decision.
       - dependency-name: ubuntu
         update-types:
           - "version-update:semver-major"

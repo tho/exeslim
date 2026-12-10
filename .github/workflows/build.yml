@@ -28,7 +28,14 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # One job per image line, see ci/lib.sh. Each publishes on its own, so
+    # one line failing does not hold back or cancel the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        exeslim: [exeslim, exeslim26]
     env:
+      EXESLIM: ${{ matrix.exeslim }}
       DOCKER_DEFAULT_PLATFORM: linux/amd64
       # No provenance attestation on any build: its manifest list can hide
       # the metadata exe.dev reads (Cmd, Labels, ExposedPorts). The publish
@@ -95,10 +102,10 @@ jobs:
           set -euo pipefail
           # "<immutable> <moving>", under ghcr.io/tho/.
           pairs=(
-            "exeslim:${BUILD} exeslim:latest"
-            "exeslim-hello:${BUILD} exeslim-hello:latest"
-            "exeslim:${BUILD}-shelley exeslim:latest-shelley"
-            "exeslim:${BUILD}-shelley-full exeslim:latest-shelley-full"
+            "$EXESLIM:${BUILD} $EXESLIM:latest"
+            "$EXESLIM-hello:${BUILD} $EXESLIM-hello:latest"
+            "$EXESLIM:${BUILD}-shelley $EXESLIM:latest-shelley"
+            "$EXESLIM:${BUILD}-shelley-full $EXESLIM:latest-shelley-full"
           )
           for pair in "${pairs[@]}"; do
             read -r pinned _ <<<"$pair"

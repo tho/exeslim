@@ -44,6 +44,15 @@ connects to its port, so both variants refuse connections to it from
 `svc-<app>` units ([`image/shelley-guard.nft`](image/shelley-guard.nft)).
 Anything else on the VM can still reach Shelley.
 
+## Ubuntu 26.04
+
+`ghcr.io/tho/exeslim26` is the same image on Ubuntu 26.04, built from
+`Dockerfile.exeuntu26`, with the same variants, tags and hello example
+(`exeslim26-hello`). As in exeuntu's 26.04 image, `sudo` is classic sudo rather
+than 26.04's default sudo-rs, `/tmp` stays on disk, and the full variant does
+not distrust the eMudhra root, since its Chromium blocks those certificates
+itself.
+
 ## Tags
 
 Each build publishes its build id, `:<date>.<run>.<attempt>`, and `:latest`,

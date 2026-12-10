@@ -30,6 +30,15 @@ that way:
   and the locale and apt cleanup steps inside exeuntu's first `RUN`. exeslim's
   other additions (the hardening drop-in, `svc-exec`, nss-systemd, `LANG`, the
   OCI labels) are blocks between exeuntu's, not edits inside them.
+- `Dockerfile.exeuntu26` is exeuntu's file of that name, exeuntu on Ubuntu
+  26.04, cut by the same rules, and builds exeslim26. It keeps upstream's name
+  so that a merge carries upstream's 26.04 changes into it. Its cuts and
+  exeslim's blocks match the `Dockerfile`'s, so a change to one goes in the
+  other, unless it is about one release only: 26.04's `t64` package names and
+  `unminimize` are cut like the rest of their lines, while classic sudo, the
+  masked `tmp.mount` and the disabled ssh generator are platform wiring and
+  stay. `diff` each file against its upstream: the two diffs differ only in
+  upstream's own 26.04 changes, the `FROM` pin and the labels.
 - Files exeuntu also has stay at exeuntu's path and content: `init-wrapper.sh`,
   `exe-setup.service`, `tmpfiles-tmp.conf`, `tmpfiles-shelley.conf`,
   `fstrim-timer.conf`, `shelley.service`, `shelley.socket`,
@@ -41,18 +50,19 @@ that way:
   only facts about platform wiring.
 - exeslim's own files live where exeuntu has nothing: `image/`, `examples/`,
   `docs/`, `ci/`, `.github/`, `.hadolint.yaml`, `.gitignore`,
-  `Dockerfile.shelley*`.
+  `Dockerfile.shelley*`, `Dockerfile.exeuntu26.shelley*`.
 
 Merge only when some upstream change reaches exeslim's tree, including
 upstream deleting a file exeslim kept. If every new upstream commit touches
 only what exeslim removed, do not merge: the next merge that changes something
 brings those commits along.
 
-Resolving a merge: a conflict in the `Dockerfile` is upstream changing a line
-exeslim deleted or its neighbour. Keep the deletion unless the change is
-platform wiring exe.dev depends on, in which case port it, in exeslim's own
-terms if the base lacks the tool upstream uses (the git identity include is
-written without git). A modify/delete conflict is upstream touching a file
+Resolving a merge: a conflict in the `Dockerfile` or `Dockerfile.exeuntu26` is
+upstream changing a line exeslim deleted or its neighbour. Keep the deletion
+unless the change is platform wiring exe.dev depends on, in which case port it,
+in exeslim's own terms if the base lacks the tool upstream uses (the git
+identity include is written without git), and to the other file too unless it
+is about one release only. A modify/delete conflict is upstream touching a file
 exeslim removed (`cli/`, `pi-extension/`, the installers, `.clabot`): `git rm`
 it again. `AGENTS.md` conflicts when upstream changes its head: take upstream's
 head and keep exeslim's sections below it. A `Makefile` conflict is upstream
@@ -81,9 +91,15 @@ When you change one, update the others:
   `/usr/share/doc/exeslim/deploying.md`, `AGENTS.md` points agents there, and
   `ci/check-image.sh` checks both. `AGENTS.md` keeps only what every session
   needs, and anything about writing a service goes in `deploying.md`.
+- The two image lines: exeslim's `Dockerfile` and `Dockerfile.shelley*`, and
+  exeslim26's `Dockerfile.exeuntu26` and `Dockerfile.exeuntu26.shelley*`, see
+  above. Each 26.04 Shelley file is its 24.04 twin with exeslim26's names,
+  except that `Dockerfile.exeuntu26.shelley-full` leaves out the eMudhra
+  distrust and `libnss3-tools`, as exeuntu26 does. The line's name and
+  Dockerfile are chosen in `ci/lib.sh`, and the workflow's matrix lists both.
 - The Shelley variants' packages: `Dockerfile.shelley`,
-  `Dockerfile.shelley-full` and its header, the check in `ci/check-shelley.sh`,
-  and the Shelley section of `README.md`.
+  `Dockerfile.shelley-full` and its header, their exeslim26 twins, the check
+  in `ci/check-shelley.sh`, and the Shelley section of `README.md`.
 - The Shelley guard: `image/shelley-guard.nft`, which holds the reasons, and the
   sentences that point to it in `README.md`, `deploying.md` and `AGENTS.md`. CI
   reads the UID range from the rule.
@@ -104,8 +120,8 @@ Dockerfile needs no workflow change. The glob skips hidden directories, so keep
 Dockerfiles out of `.github/`. `.hadolint.yaml` lists the rules this repository
 ignores and why. A rule that is wrong for one instruction gets a
 `# hadolint ignore=` comment above that instruction, with the reason above it. A
-finding in one of exeuntu's lines in the `Dockerfile` is handled in
-`.hadolint.yaml`, not by editing the line.
+finding in one of exeuntu's lines in the `Dockerfile` or `Dockerfile.exeuntu26`
+is handled in `.hadolint.yaml`, not by editing the line.
 
 Then `make check`, which runs what CI runs, on images tagged `dev`:
 
@@ -115,6 +131,9 @@ ci/check-image.sh dev      # the base, and hello booted on it
 ci/check-shelley.sh dev    # the variants, shelley-full booted
 ```
 
+`make check26` does the same for exeslim26: each script reads `EXESLIM`,
+`exeslim` by default or `exeslim26`, as in
+`EXESLIM=exeslim26 ci/build.sh dev`, and CI runs once for each.
 `ci/build.sh dev base hello` builds only what `ci/check-image.sh` needs. CI
 differs in the tag, in `DOCKER_DEFAULT_PLATFORM=linux/amd64`, in
 `BUILDX_NO_DEFAULT_ATTESTATIONS=1`, and in taking the revision and created

@@ -1,0 +1,69 @@
+# Dockerfile.shelley-full on exeslim26, Ubuntu 26.04. Keep the two alike.
+# Shelley with every feature working: Dockerfile.exeuntu26.shelley plus the
+# external programs Shelley runs. Each package below is there for a Shelley
+# feature, found by reading its source (github.com/boldsoftware/shelley):
+#
+#   headless-shell, libnss3,   browser tool, screenshots. Shelley looks for it at
+#   fontconfig, fonts          /headless-shell/headless-shell, and its upgrade
+#                              button replaces that directory. Fonts so pages
+#                              and emoji render in screenshots.
+#   ffmpeg (ffprobe)           voice and video: /transcription probes uploaded
+#                              recordings, extracts AAC audio and makes a video
+#                              contact sheet; browser screencasts to H.264.
+#   imagemagick, libheif       HEIC/AVIF image uploads (`convert heic:- png:-`).
+#   git                        diff view, commit tours, worktrees, git state.
+#
+# jq, sqlite3 and lsof come from Dockerfile.exeuntu26.shelley.
+#
+# Not here: Node (Shelley's MCP client speaks HTTP only, never `npx`), language
+# toolchains, and anything only exeuntu's other agents use. Ubuntu's ffmpeg
+# drags in Mesa and LLVM (~200 MB, via libavdevice); that is the cost of the
+# packaged, security-updated build, the one exeuntu also uses.
+ARG BASE=ghcr.io/tho/exeslim26:latest-shelley
+
+# The headless-shell (Chromium) build Shelley's release metadata advertises for
+# this platform, so it matches what Shelley upgrades to, as exeuntu does. The
+# stage runs on the base rather than a stock image because it needs only curl
+# and jq, which the base has.
+FROM ${BASE} AS chrome
+ARG TARGETARCH
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN curl -fsSL --retry 5 --retry-all-errors -o /tmp/release.json https://boldsoftware.github.io/shelley/release.json && \
+	build=$(jq -ce --arg p "linux_$TARGETARCH" '.headless_shells[$p] // error("no headless_shells.\($p) in release.json")' /tmp/release.json) && \
+	version=$(jq -r .version <<<"$build") && \
+	url=$(jq -r .url <<<"$build") && \
+	[[ $url == https://github.com/boldsoftware/shelley/releases/download/headless-shell/v"${version#Chromium }"/* ]] && \
+	curl -fsSL --retry 5 --retry-all-errors -o /tmp/headless-shell.tar.gz "$url" && \
+	tar -xzf /tmp/headless-shell.tar.gz -C / --no-same-owner && \
+	[[ -x /headless-shell/headless-shell ]] && \
+	# Record the release, which the binary's --version can't show, for Shelley's version check.
+	sum=$(sha256sum /headless-shell/headless-shell | cut -d' ' -f1) && \
+	printf '%s\nsha256 %s\n' "$version" "$sum" > /headless-shell/headless-shell-version.txt
+
+FROM ${BASE}
+ARG BASE
+
+RUN apt-get update \
+	&& DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+		libnss3 fontconfig fonts-dejavu-core fonts-noto-color-emoji \
+		ffmpeg \
+		imagemagick libheif1 libheif-plugin-libde265 \
+		git \
+	&& apt-get clean \
+	&& rm -rf /var/lib/apt/lists/* \
+	&& git config --system init.defaultBranch main \
+	# Package configuration can bake in a machine ID, which every VM would then
+	# share; the base emptied it before these packages were installed.
+	&& : > /etc/machine-id
+
+COPY --from=chrome /headless-shell /headless-shell
+# shelley.service sets its own PATH with /headless-shell first; this is for
+# SSH sessions.
+ENV PATH="/headless-shell:${PATH}"
+
+# No eMudhra distrust, as in exeuntu26: the headless-shell Shelley ships,
+# Chromium 159, blocks the compromised intermediates itself.
+
+LABEL org.opencontainers.image.title="exeslim26-shelley-full" \
+	org.opencontainers.image.base.name="${BASE}" \
+	org.opencontainers.image.description="Minimal exe.dev base image on Ubuntu 26.04 with Shelley and the tools all its features need: browser, voice, video and git."

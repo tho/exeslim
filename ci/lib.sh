@@ -4,10 +4,6 @@
 # Paths in the ci/ scripts are relative to the repository root.
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
-# The hello example is published beside it, as "$REPO-hello".
-# shellcheck disable=SC2034  # used by the scripts that source this file
-readonly REPO=ghcr.io/tho/exeslim
-
 # Set by boot and by a script that makes a temporary directory; both are
 # removed when the script exits.
 BOOTED=''
@@ -49,6 +45,20 @@ cleanup() {
   [[ -z $TMP_DIR ]] || rm -rf -- "$TMP_DIR" || true
 }
 trap cleanup EXIT
+
+# The image line, from EXESLIM: exeslim, on Ubuntu 24.04 from Dockerfile and
+# Dockerfile.shelley*, or exeslim26, on Ubuntu 26.04 from Dockerfile.exeuntu26
+# and Dockerfile.exeuntu26.shelley*. The hello example is published beside
+# it, as "$REPO-hello".
+readonly NAME=${EXESLIM:-exeslim}
+# shellcheck disable=SC2034  # used by the scripts that source this file
+case $NAME in
+  exeslim) readonly DOCKERFILE=Dockerfile ;;
+  exeslim26) readonly DOCKERFILE=Dockerfile.exeuntu26 ;;
+  *) die "EXESLIM must be exeslim or exeslim26, not '$NAME'" ;;
+esac
+# shellcheck disable=SC2034  # used by the scripts that source this file
+readonly REPO=ghcr.io/tho/$NAME
 
 # boot <name> <image>: run the image with systemd as PID 1 and wait until it
 # has booted. Fails if a unit failed, except systemd-growfs-root, which cannot

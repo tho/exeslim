@@ -38,3 +38,8 @@ check: ## Build every image as :dev and run CI's checks on them
 	ci/build.sh dev
 	ci/check-image.sh dev
 	ci/check-shelley.sh dev
+
+check26: ## Build every exeslim26 image as :dev and run CI's checks on them
+	EXESLIM=exeslim26 ci/build.sh dev
+	EXESLIM=exeslim26 ci/check-image.sh dev
+	EXESLIM=exeslim26 ci/check-shelley.sh dev

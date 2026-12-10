@@ -4,6 +4,8 @@
 # Usage: ci/check-image.sh <build-id>
 #   build-id  The tag given to "ci/build.sh <build-id> base hello".
 #
+# Environment: EXESLIM chooses the image line, as for ci/build.sh.
+#
 # Unbooted: exe.dev's metadata, load-bearing build steps, and the svc- profile
 # via the image's own systemd-analyze on the hello unit. Booted: hello under
 # systemd, svc-exec, and a svc- unit sandboxing itself. See
@@ -14,7 +16,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 build=${1:?usage: ci/check-image.sh <build-id>}
-readonly IMAGE="$REPO:$build" HELLO="$REPO-hello:$build" C=exeslim-hello
+readonly IMAGE="$REPO:$build" HELLO="$REPO-hello:$build" C=$NAME-hello
 
 # What exe.dev reads: proxy port, login user, version label.
 meta=$(docker inspect "$IMAGE" --format \
@@ -28,6 +30,17 @@ meta=$(docker inspect "$IMAGE" --format \
 docker run --rm "$IMAGE" bash -euc '
   [[ ! -s /etc/machine-id && $(readlink /var/lib/dbus/machine-id) == /etc/machine-id ]]
   touch /tmp/keep && systemd-tmpfiles --remove && test -e /tmp/keep'
+
+# Wiring Ubuntu 26.04 needs, checked on both lines: classic sudo, since sudo-rs
+# ignores the verifypw line in sudoers, and no systemd-ssh-generator, whose
+# vsock socket fails where exe-init listens on port 22. The generator is
+# absent before systemd 256.
+docker run --rm "$IMAGE" bash -euc '
+  [[ $(sudo -V) == "Sudo version "* ]]
+  gen=systemd-ssh-generator
+  [[ ! -e /usr/lib/systemd/system-generators/$gen ||
+    $(readlink /etc/systemd/system-generators/$gen) == /dev/null ]]' ||
+  die "sudo is not classic sudo, or systemd-ssh-generator is enabled"
 
 # AGENTS.md sends agents to the image's copy of deploying.md; it must be there
 # and match the repository's.
@@ -43,6 +56,11 @@ docker run --rm "$HELLO" bash -euc '
   systemd-analyze security --offline=true --threshold=20 svc-hello.service'
 
 boot "$C" "$HELLO"
+
+# /tmp stays on disk: files written before systemd would vanish under a tmpfs
+# (tmp.mount, enabled by default on 26.04).
+[[ -z $(docker exec "$C" findmnt -n -t tmpfs /tmp) ]] ||
+  die "/tmp is a tmpfs"
 
 # Unix-socket peer auth needs nss-systemd to resolve the dynamic user.
 [[ $(docker exec "$C" getent passwd svc-hello | cut -d: -f1) == svc-hello ]] ||
