@@ -26,7 +26,22 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Once per run, before the image lines: it covers the whole repository.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Lint every Dockerfile (the action expands **/Dockerfile*, and fails
+      # if nothing matches). Ignored rules and why: .hadolint.yaml.
+      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile*
+          recursive: true
+      - run: shellcheck -x ci/*.sh
+
   build:
+    needs: lint
     runs-on: ubuntu-latest
     # One job per image line, see ci/lib.sh. Each publishes on its own, so
     # one line failing does not hold back or cancel the other.
@@ -44,14 +59,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Lint every Dockerfile (the action expands **/Dockerfile*, and fails
-      # if nothing matches). Ignored rules and why: .hadolint.yaml.
-      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
-        with:
-          dockerfile: Dockerfile*
-          recursive: true
-      - run: shellcheck -x ci/*.sh
-
       # Only main publishes: PRs from forks get a read-only token, and other
       # branches must not push unmerged code to :latest.
       - if: github.ref == 'refs/heads/main'
@@ -64,11 +71,13 @@ jobs:
       # exe.dev caches mutable tags, so each build also gets an immutable id
       # to pin: <date>.<run_number>.<run_attempt>. Date or sha alone repeat
       # (same-day builds, the weekly rebuild), and run_number repeats on
-      # re-runs; run_attempt does not. The later steps read these from the
+      # re-runs; run_attempt does not. The date is when this image line was
+      # built, so a re-run gets its own, and the two lines of one run can
+      # differ by a day around midnight. The later steps read these from the
       # environment; ci/build.sh labels the images with the last two.
       - name: Choose the build id
         run: |
-          # One clock read, so a run crossing midnight cannot tag two days.
+          # One clock read, so a build crossing midnight cannot tag two days.
           now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           {
             echo "BUILD=${now%%T*}.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
