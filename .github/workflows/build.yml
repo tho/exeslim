@@ -119,7 +119,14 @@ jobs:
           for pair in "${pairs[@]}"; do
             read -r pinned _ <<<"$pair"
             docker push "ghcr.io/tho/$pinned"
-            docker buildx imagetools inspect --raw "ghcr.io/tho/$pinned" | jq -e 'has("config")' >/dev/null ||
+            # GHCR can answer "not found" for a manifest it has just
+            # accepted, so give it a few tries to read back.
+            raw=
+            for wait in 2 4 8 16 0; do
+              raw=$(docker buildx imagetools inspect --raw "ghcr.io/tho/$pinned") && break
+              sleep "$wait"
+            done
+            jq -e 'has("config")' >/dev/null <<<"$raw" ||
               { echo "ghcr.io/tho/$pinned was not pushed as a plain image manifest"; exit 1; }
           done
           for pair in "${pairs[@]}"; do
