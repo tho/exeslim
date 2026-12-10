@@ -67,7 +67,8 @@ docker run --rm "$REPO:$build-shelley-full" bash -euc '
 # itself.
 if [[ $NAME == exeslim ]]; then
   nssdb=$(docker run --rm "$REPO:$build-shelley-full" \
-    certutil -L -d sql:/home/exedev/.pki/nssdb)
+    certutil -L -d sql:/home/exedev/.pki/nssdb) ||
+    die "cannot list exedev's NSS database"
   grep -q "^distrusted emSign ECC Root CA - G3  *p,p,p$" <<<"$nssdb" ||
     die "the eMudhra root is not distrusted in exedev's NSS database"
 fi
